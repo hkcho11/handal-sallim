@@ -5,14 +5,23 @@ import type { MonthlyTab, Transaction, TransactionInput, SupportedYear } from "@
 
 function parseSheetDate(raw: string | undefined): Date | null {
   if (!raw) return null;
-  // 시트에 저장된 날짜: "yy-mm-dd" 또는 "yyyy-mm-dd" 형식
-  const parts = raw.trim().split("-");
-  if (parts.length !== 3) return null;
-  let year = parseInt(parts[0], 10);
-  if (year < 100) year += 2000;
-  const month = parseInt(parts[1], 10) - 1;
-  const day = parseInt(parts[2], 10);
-  return new Date(year, month, day);
+  const s = raw.trim();
+
+  // "2026. 11. 1" 또는 "2026.11.1" — 한국어 로케일 형식
+  const dotMatch = s.match(/^(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?$/);
+  if (dotMatch) {
+    return new Date(parseInt(dotMatch[1], 10), parseInt(dotMatch[2], 10) - 1, parseInt(dotMatch[3], 10));
+  }
+
+  // "yy-mm-dd" 또는 "yyyy-mm-dd" 형식
+  const dashParts = s.split("-");
+  if (dashParts.length === 3) {
+    let year = parseInt(dashParts[0], 10);
+    if (year < 100) year += 2000;
+    return new Date(year, parseInt(dashParts[1], 10) - 1, parseInt(dashParts[2], 10));
+  }
+
+  return null;
 }
 
 // PRD 3-1 규칙: 탭 이름이 아니라 Z14~Z15 기간으로 월 탭을 찾는다.

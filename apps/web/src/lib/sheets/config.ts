@@ -6,8 +6,8 @@ export function getSheetId(year: SupportedYear): string {
   return id;
 }
 
-export const SETTINGS_TAB = "설정";
-export const FIXED_COSTS_TAB = "고정비";
+export const SETTINGS_TAB = "가계부 설정 ⚙️";
+export const FIXED_COSTS_TAB = "고정비 💸";
 
 // PRD 4-1. 설정 탭 위치
 export const SETTINGS_RANGE = {
