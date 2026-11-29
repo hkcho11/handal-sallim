@@ -56,3 +56,14 @@ export interface MonthlyTab {
   periodStart: Date;
   periodEnd: Date;
 }
+
+export interface TransactionInput {
+  date: string;          // "yy-mm-dd"
+  content: string;
+  amount: number;        // 원 단위 정수
+  mainCategory: string;
+  subCategory: string;
+  paymentMethod: string;
+  user: string;
+  actualCard?: string;   // 간편결제일 때만
+}

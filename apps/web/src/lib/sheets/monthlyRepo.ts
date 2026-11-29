@@ -1,7 +1,7 @@
 import "server-only";
 import { getSheetsClient } from "./client";
 import { getSheetId, MONTHLY_RANGE, TRANSACTION_COL } from "./config";
-import type { MonthlyTab, Transaction, SupportedYear } from "@/shared/types";
+import type { MonthlyTab, Transaction, TransactionInput, SupportedYear } from "@/shared/types";
 
 function parseSheetDate(raw: string | undefined): Date | null {
   if (!raw) return null;
@@ -62,6 +62,48 @@ export async function findMonthlyTab(
   }
 
   return null;
+}
+
+// P25:P999에서 date 열이 빈 첫 번째 행에 거래를 추가한다.
+export async function appendTransaction(
+  year: SupportedYear,
+  tabName: string,
+  input: TransactionInput,
+): Promise<number> {
+  const sheets = getSheetsClient();
+  const spreadsheetId = getSheetId(year);
+
+  // date 열(P)만 읽어 첫 번째 빈 행 위치 계산
+  const { data: colData } = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `${tabName}!P25:P999`,
+    valueRenderOption: "FORMATTED_VALUE",
+  });
+  const dateCol = (colData.values as string[][] | undefined) ?? [];
+  const firstEmpty = dateCol.findIndex((r) => !r[0]?.trim());
+  const rowIndex = (firstEmpty === -1 ? dateCol.length : firstEmpty) + 25;
+
+  // Q:R 병합 셀 고려: P=date, Q=content, R="" (병합), S=amount, T=main, U=sub, V=payment, W=user, X=actualCard
+  const row = [
+    input.date,
+    input.content,
+    "",
+    String(input.amount),
+    input.mainCategory,
+    input.subCategory,
+    input.paymentMethod,
+    input.user,
+    input.actualCard ?? "",
+  ];
+
+  await sheets.spreadsheets.values.update({
+    spreadsheetId,
+    range: `${tabName}!P${rowIndex}:X${rowIndex}`,
+    valueInputOption: "USER_ENTERED",
+    requestBody: { values: [row] },
+  });
+
+  return rowIndex;
 }
 
 export async function getMonthlyTransactions(
