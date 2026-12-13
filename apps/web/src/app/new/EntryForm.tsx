@@ -284,7 +284,9 @@ function DatePicker({ value, onChange, periodStart }: {
 }
 
 // --- 결제수단 선택: 자주 쓴 것 칩 + 전체 목록 바텀시트 ---
-function PaymentPicker({ methods, recentTxs, value, onChange }: {
+function PaymentPicker({ label, sheetTitle, methods, recentTxs, value, onChange }: {
+  label: string;
+  sheetTitle: string;
   methods: PaymentMethod[];
   recentTxs: Transaction[];
   value: string;
@@ -332,7 +334,7 @@ function PaymentPicker({ methods, recentTxs, value, onChange }: {
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-        <span style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-secondary)" }}>결제수단</span>
+        <span style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-secondary)" }}>{label}</span>
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -349,7 +351,7 @@ function PaymentPicker({ methods, recentTxs, value, onChange }: {
         ))}
       </div>
 
-      <BottomSheet open={open} onClose={() => setOpen(false)} title="결제수단 선택">
+      <BottomSheet open={open} onClose={() => setOpen(false)} title={sheetTitle}>
         {groups.map((g) => (
           <div key={g.type}>
             <div style={{ padding: "10px 20px 6px", background: "var(--color-bg)" }}>
@@ -550,12 +552,19 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
   const selectedMain = categories.find((c) => c.name === mainCategory);
   const subCategories = selectedMain?.subCategories ?? [];
   const selectedPayment = settings.paymentMethods.find((p) => p.name === paymentMethod);
-  const isSimplePay = selectedPayment?.type === "간편결제";
+  const isSimplePay = type === "지출" && selectedPayment?.type === "간편결제";
+
+  // 수입·저축도 지출과 같이 설정된 결제수단 전체에서 고른다
+  const methodOptions = settings.paymentMethods;
+  const paymentLabel = type === "지출" ? "결제수단" : "입금 계좌";
+  const paymentRequired = methodOptions.length > 0;
 
   function handleTypeChange(t: EntryType) {
     setType(t);
     setMainCategory("");
     setSubCategory("");
+    setPaymentMethod(""); // 지출 결제수단과 수입·저축 계좌는 목록이 달라 초기화
+    setActualCard("");
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -564,7 +573,7 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
     const amountNum = parseInt(amount.replace(/,/g, ""), 10);
     if (!amountNum || amountNum <= 0) { setError("올바른 금액을 입력하세요"); return; }
     if (!mainCategory) { setError("대분류를 선택하세요"); return; }
-    if (!paymentMethod && type === "지출") { setError("결제수단을 선택하세요"); return; }
+    if (!paymentMethod && paymentRequired) { setError(type === "지출" ? "결제수단을 선택하세요" : "입금 계좌를 선택하세요"); return; }
 
     setSubmitting(true);
     try {
@@ -574,7 +583,7 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
         amount: amountNum,
         mainCategory,
         subCategory,
-        paymentMethod: type === "지출" ? paymentMethod : "",
+        paymentMethod,
         user,
         actualCard: isSimplePay ? actualCard : "",
       };
@@ -745,11 +754,13 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
           </div>
         )}
 
-        {/* 결제수단 */}
-        {type === "지출" && (
+        {/* 결제수단(지출) / 입금 계좌(수입·저축) */}
+        {methodOptions.length > 0 && (
           <div style={field}>
             <PaymentPicker
-              methods={settings.paymentMethods}
+              label={paymentLabel}
+              sheetTitle={`${paymentLabel} 선택`}
+              methods={methodOptions}
               recentTxs={recentTxs}
               value={paymentMethod}
               onChange={(v) => { setPaymentMethod(v); setActualCard(""); }}
