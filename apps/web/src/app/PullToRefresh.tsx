@@ -21,6 +21,7 @@ export function PullToRefresh() {
   const busy = useRef(false);
 
   useEffect(() => { busy.current = pending; }, [pending]);
+  const onLogin = pathname === "/login";
 
   useEffect(() => {
     function onStart(e: TouchEvent) {
@@ -66,6 +67,8 @@ export function PullToRefresh() {
   }, [router]);
 
   // 새로고침 중에는 현재 화면의 스켈레톤으로 덮는다 (스피너/문구 대신)
+  if (onLogin) return null;
+
   if (pending) {
     return (
       <div
