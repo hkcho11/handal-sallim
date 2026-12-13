@@ -73,6 +73,83 @@ export async function findMonthlyTab(
   return null;
 }
 
+// Q:R 병합 셀 고려: P=date, Q=content, R="" (병합), S=amount, T=main, U=sub, V=payment, W=user, X=actualCard
+function toSheetRow(input: TransactionInput): string[] {
+  return [
+    input.date,
+    input.content,
+    "",
+    String(input.amount),
+    input.mainCategory,
+    input.subCategory,
+    input.paymentMethod,
+    input.user,
+    input.actualCard ?? "",
+  ];
+}
+
+export class StaleRowError extends Error {
+  constructor() {
+    super("내역이 다른 곳에서 변경되었습니다. 새로고침 후 다시 시도하세요");
+  }
+}
+
+// 행 번호만 믿고 덮어쓰면 다른 거래를 망가뜨릴 수 있어, 화면에서 본 값과 시트의 현재 값이 같은지 확인한다.
+export async function assertRowMatches(
+  year: SupportedYear,
+  tabName: string,
+  rowIndex: number,
+  expected: Pick<TransactionInput, "date" | "content" | "amount">,
+): Promise<void> {
+  if (!Number.isInteger(rowIndex) || rowIndex < 25 || rowIndex > 999) throw new StaleRowError();
+  const sheets = getSheetsClient();
+  const { data } = await sheets.spreadsheets.values.get({
+    spreadsheetId: getSheetId(year),
+    range: `${tabName}!P${rowIndex}:X${rowIndex}`,
+    valueRenderOption: "FORMATTED_VALUE",
+  });
+  const row = (data.values as string[][] | undefined)?.[0] ?? [];
+  const amount = parseInt((row[TRANSACTION_COL.amount] ?? "0").replace(/,/g, ""), 10) || 0;
+  if (
+    (row[TRANSACTION_COL.date]?.trim() ?? "") !== expected.date ||
+    (row[TRANSACTION_COL.content]?.trim() ?? "") !== expected.content ||
+    amount !== expected.amount
+  ) {
+    throw new StaleRowError();
+  }
+}
+
+export async function updateTransaction(
+  year: SupportedYear,
+  tabName: string,
+  rowIndex: number,
+  expected: Pick<TransactionInput, "date" | "content" | "amount">,
+  input: TransactionInput,
+): Promise<void> {
+  await assertRowMatches(year, tabName, rowIndex, expected);
+  await getSheetsClient().spreadsheets.values.update({
+    spreadsheetId: getSheetId(year),
+    range: `${tabName}!P${rowIndex}:X${rowIndex}`,
+    valueInputOption: "USER_ENTERED",
+    requestBody: { values: [toSheetRow(input)] },
+  });
+}
+
+// 행을 삭제하지 않고 내용만 비운다. 시트의 서식·병합·수식 범위가 밀리지 않고,
+// 빈 행은 appendTransaction이 다시 채운다.
+export async function deleteTransaction(
+  year: SupportedYear,
+  tabName: string,
+  rowIndex: number,
+  expected: Pick<TransactionInput, "date" | "content" | "amount">,
+): Promise<void> {
+  await assertRowMatches(year, tabName, rowIndex, expected);
+  await getSheetsClient().spreadsheets.values.clear({
+    spreadsheetId: getSheetId(year),
+    range: `${tabName}!P${rowIndex}:X${rowIndex}`,
+  });
+}
+
 // P25:P999에서 date 열이 빈 첫 번째 행에 거래를 추가한다.
 export async function appendTransaction(
   year: SupportedYear,
@@ -92,18 +169,7 @@ export async function appendTransaction(
   const firstEmpty = dateCol.findIndex((r) => !r[0]?.trim());
   const rowIndex = (firstEmpty === -1 ? dateCol.length : firstEmpty) + 25;
 
-  // Q:R 병합 셀 고려: P=date, Q=content, R="" (병합), S=amount, T=main, U=sub, V=payment, W=user, X=actualCard
-  const row = [
-    input.date,
-    input.content,
-    "",
-    String(input.amount),
-    input.mainCategory,
-    input.subCategory,
-    input.paymentMethod,
-    input.user,
-    input.actualCard ?? "",
-  ];
+  const row = toSheetRow(input);
 
   await sheets.spreadsheets.values.update({
     spreadsheetId,
