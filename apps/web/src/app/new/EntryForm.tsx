@@ -727,8 +727,8 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
           <label style={label}>금액</label>
           <input type="text" inputMode="numeric"
             style={{ ...textInput, fontSize: 22, fontWeight: 700 }}
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^\d,]/g, ""))}
+            value={amount ? Number(amount).toLocaleString("ko-KR") : ""}
+            onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))}
             placeholder="0" required />
         </div>
 
