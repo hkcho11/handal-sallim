@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
+import { PullToRefresh } from "./PullToRefresh";
 
 export const metadata: Metadata = {
   title: "한달살림",
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ko">
       <body>
+        <PullToRefresh />
         <div style={{ paddingBottom: "var(--bottom-nav-height)" }}>{children}</div>
         <nav
           style={{
@@ -39,7 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, fontSize: 11, color: "var(--color-text-secondary)" }}
           >
             <span style={{ fontSize: 20 }}>📋</span>
-            내역
+            대시보드
           </Link>
           <Link
             href="/new"

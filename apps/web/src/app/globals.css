@@ -6,18 +6,18 @@
 }
 
 :root {
-  --color-point: #3182f6;
-  --color-text: #191f28;
-  --color-text-secondary: #6b7684;
-  --color-border: #e5e8eb;
-  --color-bg: #f2f4f6;
+  --color-point: #4592f8;
+  --color-text: #1a2030;
+  --color-text-secondary: #7a8494;
+  --color-border: #e8ebee;
+  --color-bg: #f5f7fa;
   --color-card: #ffffff;
-  --color-danger: #f04452;
-  --color-success: #00b386;
-  --color-variable-expense: #9ec5ff;
-  --color-warning: #ff9500;
+  --color-danger: #e05260;
+  --color-success: #2db88a;
+  --color-variable-expense: #adc8ff;
+  --color-warning: #f0a030;
 
-  --bottom-nav-height: 56px;
+  --bottom-nav-height: 60px;
 }
 
 *,
@@ -37,10 +37,15 @@ body {
     BlinkMacSystemFont,
     system-ui,
     sans-serif;
-  font-size: 13px;
+  font-size: 15px;
   color: var(--color-text);
   background: var(--color-bg);
   -webkit-font-smoothing: antialiased;
+}
+
+/* 브라우저 기본 당겨서 새로고침과 겹치지 않게 (앱의 PullToRefresh 사용) */
+body {
+  overscroll-behavior-y: contain;
 }
 
 button {
@@ -53,4 +58,35 @@ button {
 a {
   color: inherit;
   text-decoration: none;
+}
+
+/* 캐러셀 스크롤바 숨김 */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 스켈레톤 로딩 */
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #eceff3 25%, #f6f8fa 50%, #eceff3 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+  border-radius: 10px;
+}
+
+/* 확인 다이얼로그 */
+@keyframes dialog-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
 }
