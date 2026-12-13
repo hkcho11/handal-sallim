@@ -3,18 +3,22 @@
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import type { Transaction, SpaceSettings } from "@/shared/types";
+import { categoryEmoji } from "@/shared/categoryEmoji";
 
-// 눈에 편한 muted 팔레트 — 채도를 낮추고 명도를 맞춤
+// 따뜻한 파스텔 톤. 이웃한 색끼리는 색상이 멀리 떨어지도록 배열
 const CAT_COLORS = [
-  "#5C8EE8", // 청명한 파랑
-  "#E0835C", // 테라코타
-  "#3DAD8A", // 세이지 그린
-  "#9875C8", // 라벤더
-  "#D96882", // 로즈
-  "#D99A28", // 황금 호박
-  "#45A8C5", // 하늘색
-  "#8A7A65", // 웜 타프
-  "#6A8FA5", // 슬레이트 블루
+  "#F4A98B", // 피치
+  "#A8C8E8", // 파우더 블루
+  "#F2C879", // 버터
+  "#C9A8E0", // 라일락
+  "#9FCFA4", // 세이지
+  "#F0A0A8", // 로즈
+  "#8FCFC0", // 민트
+  "#F6B97A", // 살구
+  "#B5B3E6", // 페리윙클
+  "#D4C48A", // 카키
+  "#E8B4C8", // 핑크
+  "#E0A98F", // 클레이
 ];
 
 function won(n: number, sign = false) {
@@ -25,22 +29,44 @@ function won(n: number, sign = false) {
   return s + "원";
 }
 
+const UNCATEGORIZED = "기타";
+
+interface Summary {
+  income: number;
+  savings: number;
+  expense: number;
+  fixed: Map<string, number>; // 고정지출: 소분류별
+  variable: Map<string, number>; // 그 외 지출: 대분류별
+  fixedTotal: number;
+  variableTotal: number;
+}
+
 function summarize(
   txs: Transaction[],
   incomeName: string,
   savingsName: string,
-) {
-  let income = 0, savings = 0, expense = 0;
-  const catMap = new Map<string, number>();
+  fixedName: string,
+): Summary {
+  const r: Summary = {
+    income: 0, savings: 0, expense: 0,
+    fixed: new Map(), variable: new Map(), fixedTotal: 0, variableTotal: 0,
+  };
   for (const t of txs) {
-    if (t.mainCategory === incomeName) income += t.amount;
-    else if (t.mainCategory === savingsName) savings += t.amount;
+    if (t.mainCategory === incomeName) r.income += t.amount;
+    else if (t.mainCategory === savingsName) r.savings += t.amount;
     else {
-      expense += t.amount;
-      catMap.set(t.mainCategory, (catMap.get(t.mainCategory) ?? 0) + t.amount);
+      r.expense += t.amount;
+      if (fixedName && t.mainCategory === fixedName) {
+        const key = t.subCategory || UNCATEGORIZED;
+        r.fixed.set(key, (r.fixed.get(key) ?? 0) + t.amount);
+        r.fixedTotal += t.amount;
+      } else {
+        r.variable.set(t.mainCategory, (r.variable.get(t.mainCategory) ?? 0) + t.amount);
+        r.variableTotal += t.amount;
+      }
     }
   }
-  return { income, savings, expense, catMap };
+  return r;
 }
 
 function ChevronIcon({ open }: { open: boolean }) {
@@ -54,51 +80,182 @@ function ChevronIcon({ open }: { open: boolean }) {
   );
 }
 
-// SVG 도넛 차트 — stroke-dasharray 방식
-function DonutChart({
-  segments,
-  total,
-}: {
-  segments: { pct: number; color: string }[];
-  total: number;
-}) {
-  const cx = 80, cy = 80, r = 58, sw = 22;
-  const circ = 2 * Math.PI * r;
+// 금액 내림차순. 지난달에만 있던 분류는 이번 달 0원으로 뒤에 붙인다.
+function buildRows(
+  curMap: Map<string, number>,
+  prevMap: Map<string, number>,
+  total: number,
+  colorOf: (name: string) => string,
+): BarRow[] {
+  const names = [...new Set([...curMap.keys(), ...prevMap.keys()])];
+  return names
+    .map((name) => {
+      const amount = curMap.get(name) ?? 0;
+      return { name, amount, prev: prevMap.get(name) ?? 0, pct: total > 0 ? (amount / total) * 100 : 0, color: colorOf(name) };
+    })
+    .sort((a, b) => b.amount - a.amount || b.prev - a.prev);
+}
+
+type SectionKind = "fixed" | "variable";
+
+interface BarRow {
+  name: string;
+  amount: number;
+  prev: number;
+  pct: number;
+  color: string;
+}
+
+const OTHERS = "__others__";
+const SHOW_MAX = 5; // 한 섹션에 막대로 보여줄 최대 항목 수
+const SHOW_COVER = 80; // 누적 비율이 이 값(%)에 닿을 때까지 보여준다
+
+function pickTop(rows: BarRow[]): { top: BarRow[]; rest: BarRow[] } {
+  const top: BarRow[] = [];
   let acc = 0;
+  for (const r of rows) {
+    if (r.amount <= 0 || top.length >= SHOW_MAX || acc >= SHOW_COVER) break;
+    top.push(r);
+    acc += r.pct;
+  }
+  const rest = rows.filter((r) => !top.includes(r));
+  // 남는 게 하나뿐이면 "그 외 1개"로 접지 않고 그대로 보여준다
+  if (rest.length === 1 && rest[0].amount > 0) return { top: [...top, rest[0]], rest: [] };
+  return { top, rest };
+}
+
+function DiffText({ diff, prev }: { diff: number; prev: number }) {
+  if (prev <= 0) return null;
+  return (
+    <span style={{
+      fontWeight: 600,
+      color: diff > 0 ? "var(--color-danger)" : diff < 0 ? "var(--color-success)" : "var(--color-text-secondary)",
+    }}>
+      지난달 대비 {won(diff, true)}
+    </span>
+  );
+}
+
+// 분류 하나 = 한 줄: 이름 · 가로 막대(섹션 최대값 기준) · 비율. 누르면 금액과 상세 내역이 펼쳐진다.
+function BarSection({
+  title, total, rows, expanded, onToggle, txsFor, accent,
+}: {
+  title: string;
+  total: number;
+  rows: BarRow[];
+  expanded: Set<string>;
+  onToggle: (name: string) => void;
+  txsFor: (name: string) => Transaction[];
+  accent: string;
+}) {
+  const { top, rest } = pickTop(rows);
+  const max = Math.max(1, ...top.map((r) => r.amount));
+  const restAmount = rest.reduce((s, r) => s + r.amount, 0);
+  const restPct = total > 0 ? (restAmount / total) * 100 : 0;
+  const restShown = rest.filter((r) => r.amount > 0);
+
+  const lineStyle: React.CSSProperties = {
+    display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "5px 0", textAlign: "left",
+  };
 
   return (
-    <div style={{ position: "relative", width: 160, height: 160, flexShrink: 0 }}>
-      <svg width={160} height={160} viewBox="0 0 160 160" style={{ display: "block" }}>
-        {/* 배경 트랙 */}
-        <circle cx={cx} cy={cy} r={r} fill="none" stroke="var(--color-bg)" strokeWidth={sw} />
-        {/* 세그먼트 */}
-        {segments.map((seg, i) => {
-          const len = (seg.pct / 100) * circ;
-          const offset = circ - acc;
-          acc += len;
-          return (
-            <circle
-              key={i}
-              cx={cx} cy={cy} r={r}
-              fill="none"
-              stroke={seg.color}
-              strokeWidth={sw}
-              strokeDasharray={`${len.toFixed(2)} ${(circ - len).toFixed(2)}`}
-              strokeDashoffset={offset.toFixed(2)}
-              style={{ transform: "rotate(-90deg)", transformOrigin: "80px 80px" }}
-            />
-          );
-        })}
-      </svg>
-      {/* 중앙 텍스트 */}
-      <div style={{
-        position: "absolute", top: "50%", left: "50%",
-        transform: "translate(-50%, -50%)", textAlign: "center", pointerEvents: "none",
-      }}>
-        <p style={{ fontSize: 10, color: "var(--color-text-secondary)", marginBottom: 2 }}>총 지출</p>
-        <p style={{ fontSize: 13, fontWeight: 800, whiteSpace: "nowrap" }}>{won(total)}</p>
+    <section style={{
+      background: "var(--color-card)", borderRadius: 20,
+      padding: "16px 16px 6px", boxShadow: "0 1px 6px rgba(0,0,0,0.05)", marginBottom: 12,
+    }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
+        <h2 style={{ fontSize: 15, fontWeight: 700, color: accent }}>{title}</h2>
+        <span style={{ fontSize: 17, fontWeight: 800 }}>{won(total)}</span>
       </div>
-    </div>
+
+      {top.length === 0 ? (
+        <p style={{ textAlign: "center", color: "var(--color-text-secondary)", padding: "22px 0" }}>지출 내역 없음</p>
+      ) : (
+        <ul style={{ listStyle: "none" }}>
+          {top.map((r) => {
+            const isOpen = expanded.has(r.name);
+            const txs = isOpen ? txsFor(r.name) : [];
+            return (
+              <li key={r.name}>
+                <button onClick={() => onToggle(r.name)} aria-expanded={isOpen} style={lineStyle}>
+                  <span style={{ width: 96, flexShrink: 0, display: "flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 500, lineHeight: 1.25, color: "var(--color-text)" }}>
+                    <span aria-hidden style={{ fontSize: 15, flexShrink: 0 }}>{categoryEmoji(r.name)}</span>
+                    <span style={{ wordBreak: "keep-all" }}>{r.name}</span>
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0, height: 16, background: "var(--color-bg)", borderRadius: 4, overflow: "hidden" }}>
+                    <div style={{ width: `${Math.max(3, (r.amount / max) * 100)}%`, height: "100%", background: r.color, borderRadius: 4, transition: "width 0.3s" }} />
+                  </div>
+                  <span style={{ width: 38, flexShrink: 0, textAlign: "right", fontSize: 13, fontWeight: 700 }}>
+                    {Math.round(r.pct)}%
+                  </span>
+                  <span style={{ color: "var(--color-text-secondary)", marginRight: -4 }}><ChevronIcon open={isOpen} /></span>
+                </button>
+
+                {isOpen && (
+                  <div style={{ margin: "0 0 10px", background: "var(--color-bg)", borderRadius: 14, overflow: "hidden" }}>
+                    <div style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, borderBottom: "1px solid var(--color-border)" }}>
+                      <span style={{ fontSize: 16, fontWeight: 800 }}>{won(r.amount)}</span>
+                      <span style={{ fontSize: 12 }}><DiffText diff={r.amount - r.prev} prev={r.prev} /></span>
+                    </div>
+                    <ul style={{ listStyle: "none" }}>
+                      {txs.length === 0 ? (
+                        <li style={{ padding: "14px 16px", fontSize: 14, color: "var(--color-text-secondary)" }}>내역 없음</li>
+                      ) : (
+                        txs.map((t, ti) => (
+                          <li key={t.rowIndex} style={{ borderBottom: ti < txs.length - 1 ? "1px solid var(--color-border)" : "none" }}>
+                            <Link
+                              href={`/new?row=${t.rowIndex}&from=dashboard`}
+                              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", color: "inherit", textDecoration: "none" }}
+                            >
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <p style={{ fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.content || "—"}</p>
+                                <p style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                  <span>{t.date}</span>
+                                  {t.user && <span>· {t.user}</span>}
+                                  {t.mainCategory && <span>· {t.mainCategory}</span>}
+                                  {t.subCategory && <span>· {t.subCategory}</span>}
+                                </p>
+                              </div>
+                              <span style={{ fontSize: 15, fontWeight: 700, flexShrink: 0 }}>{won(t.amount)}</span>
+                            </Link>
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+
+          {restShown.length > 0 && (
+            <li>
+              <button onClick={() => onToggle(OTHERS)} aria-expanded={expanded.has(OTHERS)} style={lineStyle}>
+                <span style={{ flex: 1, fontSize: 13, color: "var(--color-text-secondary)" }}>
+                  그 외 {restShown.length}개 · {Math.round(restPct)}%
+                </span>
+                <span style={{ color: "var(--color-text-secondary)", marginRight: -4 }}><ChevronIcon open={expanded.has(OTHERS)} /></span>
+              </button>
+              {expanded.has(OTHERS) && (
+                <ul style={{ listStyle: "none", margin: "0 0 10px", background: "var(--color-bg)", borderRadius: 14, overflow: "hidden" }}>
+                  {restShown.map((r, ri) => (
+                    <li key={r.name} style={{
+                      display: "flex", alignItems: "center", gap: 10, padding: "11px 16px",
+                      borderBottom: ri < restShown.length - 1 ? "1px solid var(--color-border)" : "none",
+                    }}>
+                      <span aria-hidden style={{ fontSize: 15 }}>{categoryEmoji(r.name)}</span>
+                      <span style={{ flex: 1, fontSize: 14 }}>{r.name}</span>
+                      <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{Math.round(r.pct)}%</span>
+                      <span style={{ fontSize: 14, fontWeight: 700 }}>{won(r.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          )}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -113,10 +270,21 @@ export interface DashboardProps {
 export function Dashboard({ curTxs, prevTxs, settings, tabName, period }: DashboardProps) {
   const incomeName = settings.incomeCategory?.name ?? "";
   const savingsName = settings.savingsCategory?.name ?? "";
+  const fixedName = settings.fixedExpenseCategory?.name ?? "";
   const users = settings.users.filter((u) => u !== "공용");
 
   const [view, setView] = useState("전체");
-  const [expandedCat, setExpandedCat] = useState<string | null>(null);
+  // 고정지출·변동지출 섹션의 항목을 동시에 여러 개 펼칠 수 있다
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  function toggle(kind: SectionKind, name: string) {
+    const key = `${kind}:${name}`;
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
 
   const filteredCur = useMemo(
     () => (view === "전체" ? curTxs : curTxs.filter((t) => t.user === view || t.user === "공용")),
@@ -127,28 +295,35 @@ export function Dashboard({ curTxs, prevTxs, settings, tabName, period }: Dashbo
     [prevTxs, view],
   );
 
-  const cur = useMemo(() => summarize(filteredCur, incomeName, savingsName), [filteredCur, incomeName, savingsName]);
-  const prev = useMemo(() => summarize(filteredPrev, incomeName, savingsName), [filteredPrev, incomeName, savingsName]);
+  const cur = useMemo(() => summarize(filteredCur, incomeName, savingsName, fixedName), [filteredCur, incomeName, savingsName, fixedName]);
+  const prev = useMemo(() => summarize(filteredPrev, incomeName, savingsName, fixedName), [filteredPrev, incomeName, savingsName, fixedName]);
 
   const expenseDiff = cur.expense - prev.expense;
 
-  // 카테고리 — 이번달 금액 내림차순, 색상 고정
-  const catRows = useMemo(() => {
-    const curKeys = [...cur.catMap.entries()].sort((a, b) => b[1] - a[1]);
-    const prevOnly = [...prev.catMap.keys()].filter((k) => !cur.catMap.has(k));
-    return [
-      ...curKeys.map(([name, amount], i) => ({
-        name, amount, prev: prev.catMap.get(name) ?? 0,
-        color: CAT_COLORS[i % CAT_COLORS.length],
-        pct: cur.expense > 0 ? (amount / cur.expense) * 100 : 0,
-      })),
-      ...prevOnly.map((name, i) => ({
-        name, amount: 0, prev: prev.catMap.get(name) ?? 0,
-        color: CAT_COLORS[(curKeys.length + i) % CAT_COLORS.length],
-        pct: 0,
-      })),
+  // 분류별 색은 설정 시트의 분류 순서로 고정(월·순위가 바뀌어도 같은 분류는 같은 색)
+  const colorOf = useMemo(() => {
+    const order = [
+      ...(settings.fixedExpenseCategory?.subCategories ?? []),
+      ...settings.variableExpenseCategories.map((c) => c.name),
     ];
-  }, [cur, prev]);
+    return (name: string) => {
+      const i = order.indexOf(name);
+      if (i !== -1) return CAT_COLORS[i % CAT_COLORS.length];
+      // 설정에 없는 분류(예: 기타)는 이름으로 색을 정한다
+      let h = 0;
+      for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      return CAT_COLORS[h % CAT_COLORS.length];
+    };
+  }, [settings]);
+
+  const fixedRows = useMemo(() => buildRows(cur.fixed, prev.fixed, cur.fixedTotal, colorOf), [cur, prev, colorOf]);
+  const variableRows = useMemo(() => buildRows(cur.variable, prev.variable, cur.variableTotal, colorOf), [cur, prev, colorOf]);
+
+  const isExpense = (t: Transaction) => t.mainCategory !== incomeName && t.mainCategory !== savingsName;
+  const fixedTxs = (name: string) =>
+    filteredCur.filter((t) => isExpense(t) && t.mainCategory === fixedName && (t.subCategory || UNCATEGORIZED) === name);
+  const variableTxs = (name: string) =>
+    filteredCur.filter((t) => isExpense(t) && t.mainCategory !== fixedName && t.mainCategory === name);
 
   const tabBtn = (label: string): React.CSSProperties => ({
     flex: 1,
@@ -219,118 +394,27 @@ export function Dashboard({ curTxs, prevTxs, settings, tabName, period }: Dashbo
         </div>
       )}
 
-      {/* 도넛 차트 + 카테고리 목록 */}
-      <div style={{
-        background: "var(--color-card)", borderRadius: 22,
-        padding: "22px 18px", boxShadow: "0 1px 6px rgba(0,0,0,0.05)",
-      }}>
-        <p style={{ fontSize: 16, fontWeight: 700, marginBottom: 22 }}>카테고리별 지출</p>
+      {/* 고정지출: 소분류별 */}
+      <BarSection
+        title="고정지출"
+        accent="var(--color-point)"
+        total={cur.fixedTotal}
+        rows={fixedRows}
+        expanded={new Set([...expanded].filter((k) => k.startsWith("fixed:")).map((k) => k.slice(6)))}
+        onToggle={(n) => toggle("fixed", n)}
+        txsFor={fixedTxs}
+      />
 
-        {catRows.filter((r) => r.amount > 0).length === 0 ? (
-          <p style={{ textAlign: "center", color: "var(--color-text-secondary)", padding: "36px 0" }}>지출 내역 없음</p>
-        ) : (
-          <>
-            {/* 도넛 차트 */}
-            <div style={{ display: "flex", justifyContent: "center", marginBottom: 28 }}>
-              <DonutChart
-                segments={catRows.filter((r) => r.pct > 0).map((r) => ({ pct: r.pct, color: r.color }))}
-                total={cur.expense}
-              />
-            </div>
-
-            {/* 카테고리 목록 */}
-            <ul style={{ listStyle: "none" }}>
-              {catRows.map(({ name, amount, prev: p, color, pct }, i) => {
-                const diff = amount - p;
-                const isLast = i === catRows.length - 1;
-                const isOpen = expandedCat === name;
-                const catTxs = filteredCur.filter(
-                  (t) => t.mainCategory === name && t.mainCategory !== incomeName && t.mainCategory !== savingsName,
-                );
-                return (
-                  <li
-                    key={name}
-                    style={{ borderBottom: isLast && !isOpen ? "none" : "1px solid var(--color-border)" }}
-                  >
-                    {/* 카테고리 행 — 클릭으로 토글 */}
-                    <button
-                      onClick={() => setExpandedCat(isOpen ? null : name)}
-                      style={{
-                        display: "flex", alignItems: "center", gap: 12,
-                        width: "100%", padding: "16px 0",
-                        background: "none", border: "none", cursor: "pointer", textAlign: "left",
-                      }}
-                    >
-                      <div style={{ width: 4, height: 38, borderRadius: 2, background: color, flexShrink: 0 }} />
-                      <span style={{ fontSize: 15, flex: 1, color: "var(--color-text)", fontWeight: 500 }}>{name}</span>
-                      <div style={{ textAlign: "right", marginRight: 4 }}>
-                        <p style={{ fontSize: 16, fontWeight: 700, color: "var(--color-text)" }}>{won(amount)}</p>
-                        <p style={{ fontSize: 13, marginTop: 3 }}>
-                          <span style={{ color: "var(--color-text-secondary)" }}>{Math.round(pct)}%</span>
-                          {p > 0 && (
-                            <span style={{
-                              marginLeft: 6, fontWeight: 600,
-                              color: diff > 0 ? "var(--color-danger)" : diff < 0 ? "var(--color-success)" : "var(--color-text-secondary)",
-                            }}>
-                              {won(diff, true)}
-                            </span>
-                          )}
-                        </p>
-                      </div>
-                        {/* 화살표 */}
-                      <span style={{ color: "var(--color-text-secondary)" }}>
-                        <ChevronIcon open={isOpen} />
-                      </span>
-                    </button>
-
-                    {/* 세부 거래 목록 */}
-                    {isOpen && (
-                      <ul style={{
-                        listStyle: "none",
-                        margin: "0 0 14px",
-                        background: "var(--color-bg)",
-                        borderRadius: 14,
-                        overflow: "hidden",
-                      }}>
-                        {catTxs.length === 0 ? (
-                          <li style={{ padding: "16px 18px", fontSize: 14, color: "var(--color-text-secondary)" }}>내역 없음</li>
-                        ) : (
-                          catTxs.map((t, ti) => (
-                            <li
-                              key={t.rowIndex}
-                              style={{
-                                borderBottom: ti < catTxs.length - 1 ? "1px solid var(--color-border)" : "none",
-                              }}
-                            >
-                              <Link
-                                href={`/new?row=${t.rowIndex}&from=dashboard`}
-                                style={{
-                                  display: "flex", alignItems: "center", gap: 14,
-                                  padding: "14px 18px", color: "inherit", textDecoration: "none",
-                                }}
-                              >
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <p style={{ fontSize: 15, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.content || "—"}</p>
-                                <p style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 4, display: "flex", gap: 6, flexWrap: "wrap" }}>
-                                  <span>{t.date}</span>
-                                  {t.user && <span>· {t.user}</span>}
-                                  {t.subCategory && <span>· {t.subCategory}</span>}
-                                </p>
-                              </div>
-                              <span style={{ fontSize: 16, fontWeight: 700, flexShrink: 0 }}>{won(t.amount)}</span>
-                              </Link>
-                            </li>
-                          ))
-                        )}
-                      </ul>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-      </div>
+      {/* 변동지출: 대분류별 */}
+      <BarSection
+        title="변동지출"
+        accent="#E0835C"
+        total={cur.variableTotal}
+        rows={variableRows}
+        expanded={new Set([...expanded].filter((k) => k.startsWith("variable:")).map((k) => k.slice(9)))}
+        onToggle={(n) => toggle("variable", n)}
+        txsFor={variableTxs}
+      />
     </main>
   );
 }

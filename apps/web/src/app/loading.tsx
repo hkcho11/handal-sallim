@@ -32,20 +32,21 @@ export default function Loading() {
         ))}
       </div>
 
-      <div style={{ ...card, padding: "22px 18px" }}>
-        <Skeleton w={120} h={18} style={{ marginBottom: 22 }} />
-        <div style={{ display: "flex", justifyContent: "center", marginBottom: 28 }}>
-          <Skeleton w={160} h={160} r={80} />
-        </div>
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "16px 0" }}>
-            <Skeleton w={4} h={38} r={2} />
-            <Skeleton w={80} h={16} />
-            <div style={{ flex: 1 }} />
-            <Skeleton w={90} h={16} />
+      {[5, 4].map((n, k) => (
+        <div key={k} style={{ ...card, borderRadius: 20, padding: "16px 16px 6px", marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
+            <Skeleton w={60} h={16} />
+            <Skeleton w={100} h={16} />
           </div>
-        ))}
-      </div>
+          {Array.from({ length: n }, (_, i) => (
+            <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "5px 0" }}>
+              <Skeleton w={96} h={13} />
+              <Skeleton h={16} r={4} style={{ flex: 1 }} />
+              <Skeleton w={38} h={13} />
+            </div>
+          ))}
+        </div>
+      ))}
     </main>
   );
 }
