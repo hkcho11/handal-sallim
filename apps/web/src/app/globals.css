@@ -1,79 +1,92 @@
-@import "../shared/ui/form-controls.css";
-@import "../shared/ui/disclosure.css";
+@font-face {
+  font-family: "Pretendard";
+  src: url("/fonts/PretendardVariable.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-display: swap;
+}
 
 :root {
-  color-scheme: light;
-  --primary: #315beb;
-  --primary-hover: #2447c4;
-  --primary-soft: #edf2ff;
-  --text: #202632;
-  --text-secondary: #687182;
-  --border: #e9ecf2;
-  --surface: #fff;
-  --canvas: #f5f6fa;
-  --danger: #c43d48;
-  background: #e9ecf2;
-  color: var(--text);
+  --color-point: #4592f8;
+  --color-text: #1a2030;
+  --color-text-secondary: #7a8494;
+  --color-border: #e8ebee;
+  --color-bg: #f5f7fa;
+  --color-card: #ffffff;
+  --color-danger: #e05260;
+  --color-success: #2db88a;
+  --color-variable-expense: #adc8ff;
+  --color-warning: #f0a030;
+
+  --bottom-nav-height: 60px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
   font-family:
-    var(--font-app),
+    "Pretendard",
+    "Noto Sans KR",
     -apple-system,
     BlinkMacSystemFont,
-    "Segoe UI",
+    system-ui,
     sans-serif;
-  font-synthesis: none;
-  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  color: var(--color-text);
+  background: var(--color-bg);
   -webkit-font-smoothing: antialiased;
-  -webkit-tap-highlight-color: transparent;
 }
-* {
-  box-sizing: border-box;
-}
+
+/* 브라우저 기본 당겨서 새로고침과 겹치지 않게 (앱의 PullToRefresh 사용) */
 body {
-  margin: 0 auto;
-  max-width: 720px;
-  background: var(--canvas);
-  min-height: 100dvh;
+  overscroll-behavior-y: contain;
 }
-button,
-input,
-select,
-textarea {
-  font: inherit;
-}
-button,
-a {
-  touch-action: manipulation;
-}
+
 button {
-  -webkit-appearance: none;
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
 }
-button:disabled {
-  cursor: not-allowed;
+
+a {
+  color: inherit;
+  text-decoration: none;
 }
-input,
-select,
-textarea {
-  font-size: 1rem;
+
+/* 캐러셀 스크롤바 숨김 */
+.no-scrollbar {
+  scrollbar-width: none;
 }
-::selection {
-  background: #dbe5ff;
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
-.app-content {
-  padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+
+/* 스켈레톤 로딩 */
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
-html {
-  scroll-padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px));
+
+.skeleton {
+  background: linear-gradient(90deg, #eceff3 25%, #f6f8fa 50%, #eceff3 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+  border-radius: 10px;
 }
-:focus-visible {
-  outline: 3px solid #90a8fb;
-  outline-offset: 3px;
+
+/* 확인 다이얼로그 */
+@keyframes dialog-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: none; }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
+  .skeleton { animation: none; }
 }
