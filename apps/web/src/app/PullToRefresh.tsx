@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import DashboardLoading from "./loading";
+import CalendarLoading from "./calendar/loading";
 import FormLoading from "./new/loading";
 
 const THRESHOLD = 40; // 감쇠(0.5배)된 표시 거리가 이 값 이상이면 새로고침 (손가락 약 80px)
@@ -79,7 +80,7 @@ export function PullToRefresh() {
           background: "var(--color-bg)", overflow: "hidden",
         }}
       >
-        {pathname.startsWith("/new") ? <FormLoading /> : <DashboardLoading />}
+        {pathname.startsWith("/new") ? <FormLoading /> : pathname.startsWith("/calendar") ? <CalendarLoading /> : <DashboardLoading />}
       </div>
     );
   }

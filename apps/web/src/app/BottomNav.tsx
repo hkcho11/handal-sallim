@@ -22,6 +22,10 @@ export function BottomNav() {
         <span style={{ fontSize: 20 }}>📋</span>
         대시보드
       </Link>
+      <Link href="/calendar" style={linkStyle}>
+        <span style={{ fontSize: 20 }}>📅</span>
+        캘린더
+      </Link>
       <Link href="/new" style={linkStyle}>
         <span style={{ fontSize: 20 }}>✏️</span>
         입력

@@ -16,6 +16,9 @@
   --color-success: #2db88a;
   --color-variable-expense: #adc8ff;
   --color-warning: #f0a030;
+  /* 수입·지출 금액과 증감. 대시보드와 캘린더가 함께 쓴다 */
+  --color-income: #649fdc;
+  --color-expense: #bf6547;
 
   --bottom-nav-height: 60px;
 }
