@@ -48,7 +48,7 @@ function summarizePrev(txs: Transaction[], incomeName: string, todayDay: string)
   return r;
 }
 
-// 내역을 수정하고 돌아와도 보던 사용자 탭을 유지한다 (새로고침하면 합계로 돌아간다)
+// 내역을 수정하고 돌아와도 보던 사용자 탭을 유지한다 (새로고침하면 전체로 돌아간다)
 let lastView = ALL_USERS;
 
 // 수입을 먼저, 지출은 금액이 큰 대분류부터
@@ -192,7 +192,7 @@ export function CalendarView({ month, today, hasSheet, incomeName, users, txs: a
 
   return (
     <main style={{ padding: "20px 16px 36px", maxWidth: 480, margin: "0 auto" }}>
-      <UserTabs users={users} view={view} onChange={changeView} allLabel="합계" style={{ marginBottom: 18 }} />
+      <UserTabs users={users} view={view} onChange={changeView} style={{ marginBottom: 18 }} />
 
       {/* 지난달 비교 */}
       <div style={{ padding: "0 4px", marginBottom: 18 }}>

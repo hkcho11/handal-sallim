@@ -8,11 +8,10 @@ export function filterByUser(txs: Transaction[], view: string): Transaction[] {
   return view === ALL_USERS ? txs : txs.filter((t) => t.user === view || t.user === "공용");
 }
 
-export function UserTabs({ users, view, onChange, allLabel = ALL_USERS, style }: {
+export function UserTabs({ users, view, onChange, style }: {
   users: string[];
   view: string;
   onChange: (view: string) => void;
-  allLabel?: string;
   style?: React.CSSProperties;
 }) {
   return (
@@ -39,7 +38,7 @@ export function UserTabs({ users, view, onChange, allLabel = ALL_USERS, style }:
               transition: "all 0.15s",
             }}
           >
-            {u === ALL_USERS ? allLabel : u}
+            {u}
           </button>
         );
       })}
