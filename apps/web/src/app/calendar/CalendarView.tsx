@@ -4,7 +4,7 @@ import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { categoryEmoji } from "@/shared/categoryEmoji";
 import { formatDateStr, isMonthStr, parseDateStr, shiftMonth, WEEKDAYS } from "@/shared/date";
-import { signed, won } from "@/shared/format";
+import { manwon, signed, won } from "@/shared/format";
 import type { Transaction } from "@/shared/types";
 import { BottomSheet } from "../BottomSheet";
 import { MonthGrid, weekdayColor } from "../MonthGrid";
@@ -12,8 +12,15 @@ import FormLoading from "../new/loading";
 import { Skeleton } from "../Skeleton";
 import { TransactionRow } from "../TransactionRow";
 
-const INCOME_COLOR = "var(--color-point)";
-const EXPENSE_COLOR = "var(--color-danger)";
+const INCOME_COLOR = "var(--color-income)";
+const EXPENSE_COLOR = "var(--color-expense)";
+
+export interface PrevMonth {
+  income: number;
+  expense: number;
+  /** 지난달 1일부터 오늘과 같은 날짜까지의 지출 */
+  expenseToDate: number;
+}
 
 interface DayTotal {
   income: number;
@@ -48,6 +55,45 @@ function amountFontSize(text: string): number {
   return text.length <= 10 ? 9 : 8;
 }
 
+// 지난달 비교 한 문장. 이번 달은 오늘까지만, 지난 달은 한 달 전체를 비교한다.
+function Headline({ month, today, expense, expenseToDate, prev }: {
+  month: string;
+  today: string;
+  expense: number;
+  expenseToDate: number;
+  prev: PrevMonth | null;
+}) {
+  const thisMonth = today.slice(0, 5);
+  const monthNum = (m: string) => Number(m.slice(3));
+  const isCurrent = month === thisMonth;
+  const caption = isCurrent
+    ? `${monthNum(month)}월 1일 ~ ${Number(today.slice(6))}일 지출`
+    : `${monthNum(month)}월 전체 지출`;
+
+  let text: React.ReactNode;
+  if (month > thisMonth) {
+    text = expense > 0 ? <>예정된 지출이 {manwon(expense)} 있어요</> : "아직 등록된 지출이 없어요";
+  } else if (!prev) {
+    text = <>{manwon(isCurrent ? expenseToDate : expense)} 썼어요</>;
+  } else {
+    const diff = isCurrent ? expenseToDate - prev.expenseToDate : expense - prev.expense;
+    const base = isCurrent ? "지난달 이맘때" : `${monthNum(shiftMonth(month, -1))}월`;
+    text = diff === 0 ? `${base}와 똑같이 썼어요` : (
+      <>
+        {base}보다{" "}
+        <span style={{ color: diff > 0 ? EXPENSE_COLOR : INCOME_COLOR }}>{manwon(diff)} {diff > 0 ? "더" : "덜"}</span> 썼어요
+      </>
+    );
+  }
+
+  return (
+    <>
+      <p style={{ fontSize: 13, lineHeight: "18px", color: "var(--color-text-secondary)", marginBottom: 4 }}>{caption}</p>
+      <h1 style={{ fontSize: 21, lineHeight: "30px", fontWeight: 800, letterSpacing: "-0.03em", wordBreak: "keep-all" }}>{text}</h1>
+    </>
+  );
+}
+
 function DayAmount({ value, color }: { value: number; color: string }) {
   if (value === 0) return null;
   const text = signed(value);
@@ -58,7 +104,7 @@ function DayAmount({ value, color }: { value: number; color: string }) {
   );
 }
 
-export function CalendarView({ month, today, hasSheet, incomeName, txs }: {
+export function CalendarView({ month, today, hasSheet, incomeName, txs, prev }: {
   /** "yy-mm" */
   month: string;
   /** 한국 시간 기준 "yy-mm-dd" */
@@ -66,6 +112,8 @@ export function CalendarView({ month, today, hasSheet, incomeName, txs }: {
   hasSheet: boolean;
   incomeName: string;
   txs: Transaction[];
+  /** 지난달 내역이 없으면 null */
+  prev: PrevMonth | null;
 }) {
   const router = useRouter();
   const [monthPending, startMonth] = useTransition();
@@ -75,20 +123,23 @@ export function CalendarView({ month, today, hasSheet, incomeName, txs }: {
   const [selected, setSelected] = useState(today);
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const { days, income, expense } = useMemo(() => {
+  const { days, income, expense, expenseToDate } = useMemo(() => {
     const map = new Map<string, DayTotal>();
     let inSum = 0;
     let exSum = 0;
+    let exToDate = 0;
     for (const t of txs) {
       if (!t.date.startsWith(`${month}-`)) continue;
       const d = map.get(t.date) ?? { income: 0, expense: 0, txs: [] };
       if (t.mainCategory === incomeName) { d.income += t.amount; inSum += t.amount; }
-      else { d.expense += t.amount; exSum += t.amount; }
+      else { d.expense += t.amount; exSum += t.amount; if (t.date <= today) exToDate += t.amount; }
       d.txs.push(t);
       map.set(t.date, d);
     }
-    return { days: map, income: inSum, expense: exSum };
-  }, [txs, month, incomeName]);
+    return { days: map, income: inSum, expense: exSum, expenseToDate: exToDate };
+  }, [txs, month, incomeName, today]);
+  // 아직 오지 않은 달은 예정 금액뿐이라 지난달과 비교하지 않는다
+  const compare = month <= today.slice(0, 5) ? prev : null;
 
   function moveMonth(delta: number) {
     const next = shiftMonth(shownMonth, delta);
@@ -110,12 +161,19 @@ export function CalendarView({ month, today, hasSheet, incomeName, txs }: {
 
   return (
     <main style={{ padding: "20px 16px 36px", maxWidth: 480, margin: "0 auto" }}>
+      {/* 지난달 비교 */}
+      <div style={{ padding: "4px 4px 0", marginBottom: 18 }}>
+        {monthPending
+          ? <><Skeleton w={120} h={14} style={{ margin: "2px 0 6px" }} /><Skeleton w={250} h={26} style={{ margin: "2px 0" }} /></>
+          : <Headline month={month} today={today} expense={expense} expenseToDate={expenseToDate} prev={prev} />}
+      </div>
+
       {/* 월 요약 */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 14 }}>
         {[
-          { label: "수입", amount: income, color: INCOME_COLOR },
-          { label: "지출", amount: -expense, color: EXPENSE_COLOR },
-        ].map(({ label, amount, color }) => (
+          { label: "수입", amount: income, diff: compare && income - compare.income, color: INCOME_COLOR },
+          { label: "지출", amount: -expense, diff: compare && expense - compare.expense, color: EXPENSE_COLOR },
+        ].map(({ label, amount, diff, color }) => (
           <div key={label} style={{
             background: "var(--color-card)", borderRadius: 16,
             padding: "16px 14px", boxShadow: "0 1px 6px rgba(0,0,0,0.05)", minWidth: 0,
@@ -124,6 +182,13 @@ export function CalendarView({ month, today, hasSheet, incomeName, txs }: {
             {monthPending
               ? <Skeleton w={110} h={24} />
               : <p style={{ fontSize: 18, lineHeight: "24px", fontWeight: 700, letterSpacing: "-0.02em", whiteSpace: "nowrap", color }}>{won(amount, true)}</p>}
+            {monthPending
+              ? <Skeleton w={90} h={12} style={{ marginTop: 6 }} />
+              : diff !== null && (
+                <p style={{ fontSize: 12, lineHeight: "18px", letterSpacing: "-0.02em", color: "var(--color-text-secondary)", marginTop: 3 }}>
+                  지난달보다 {diff === 0 ? "변동 없음" : `${manwon(diff)} ${diff > 0 ? "많음" : "적음"}`}
+                </p>
+              )}
           </div>
         ))}
       </div>

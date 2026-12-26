@@ -122,7 +122,7 @@ function DiffText({ diff, prev }: { diff: number; prev: number }) {
   return (
     <span style={{
       fontWeight: 600,
-      color: diff > 0 ? "var(--color-danger)" : diff < 0 ? "var(--color-success)" : "var(--color-text-secondary)",
+      color: diff > 0 ? "var(--color-expense)" : diff < 0 ? "var(--color-income)" : "var(--color-text-secondary)",
     }}>
       지난달 대비 {won(diff, true)}
     </span>
@@ -375,13 +375,16 @@ export function Dashboard({ curTxs, prevTxs, settings, tabName, period }: Dashbo
       {/* 수입 / 저축 (전체 탭만) */}
       {view === "전체" && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 20 }}>
-          {[{ label: "수입", amount: cur.income }, { label: "저축", amount: cur.savings }].map(({ label, amount }) => (
+          {[
+            { label: "수입", amount: cur.income, color: "var(--color-income)" },
+            { label: "저축", amount: cur.savings, color: "var(--color-text)" },
+          ].map(({ label, amount, color }) => (
             <div key={label} style={{
               background: "var(--color-card)", borderRadius: 16,
               padding: "18px 18px", boxShadow: "0 1px 6px rgba(0,0,0,0.05)",
             }}>
               <p style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 6 }}>{label}</p>
-              <p style={{ fontSize: 20, fontWeight: 700 }}>{won(amount)}</p>
+              <p style={{ fontSize: 20, fontWeight: 700, color }}>{won(amount)}</p>
             </div>
           ))}
         </div>
@@ -401,7 +404,7 @@ export function Dashboard({ curTxs, prevTxs, settings, tabName, period }: Dashbo
       {/* 변동지출: 대분류별 */}
       <BarSection
         title="변동지출"
-        accent="#E0835C"
+        accent="var(--color-expense)"
         total={cur.variableTotal}
         rows={variableRows}
         expanded={new Set([...expanded].filter((k) => k.startsWith("variable:")).map((k) => k.slice(9)))}
