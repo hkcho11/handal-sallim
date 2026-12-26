@@ -5,7 +5,7 @@ import { findMonthlyTab, getMonthlyTransactions } from "@/lib/sheets/monthlyRepo
 import { getSpaceSettings } from "@/lib/sheets/settingsRepo";
 import { isMonthStr, parseDateStr, shiftMonth, todayStrKst, yearOfMonth } from "@/shared/date";
 import type { Transaction } from "@/shared/types";
-import { CalendarView, type PrevMonth } from "./CalendarView";
+import { CalendarView } from "./CalendarView";
 
 function mockTxs(month: string): Transaction[] {
   const row = (day: string, content: string, amount: number, mainCategory: string, user: string, i: number): Transaction => ({
@@ -25,6 +25,7 @@ function mockTxs(month: string): Transaction[] {
 interface MonthData {
   hasSheet: boolean;
   incomeName: string;
+  users: string[];
   /** 저축은 캘린더에 표시하지 않으므로 뺀 내역 */
   txs: Transaction[];
 }
@@ -33,9 +34,9 @@ interface MonthData {
 const loadSettings = cache(getSpaceSettings);
 
 async function loadMonth(month: string): Promise<MonthData> {
-  if (!isMonthStr(month)) return { hasSheet: false, incomeName: "", txs: [] };
+  if (!isMonthStr(month)) return { hasSheet: false, incomeName: "", users: [], txs: [] };
   if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON) {
-    return { hasSheet: true, incomeName: "수입", txs: mockTxs(month).filter((t) => t.mainCategory !== "저축/투자") };
+    return { hasSheet: true, incomeName: "수입", users: ["진아", "현기"], txs: mockTxs(month).filter((t) => t.mainCategory !== "저축/투자") };
   }
   const year = yearOfMonth(month);
   const [settings, tab] = await Promise.all([
@@ -47,20 +48,9 @@ async function loadMonth(month: string): Promise<MonthData> {
   return {
     hasSheet: !!tab,
     incomeName: settings.incomeCategory?.name ?? "",
+    users: settings.users,
     txs: txs.filter((t) => t.date.startsWith(`${month}-`) && (!savingsName || t.mainCategory !== savingsName)),
   };
-}
-
-function summarizePrev({ txs, incomeName }: MonthData, todayDay: string): PrevMonth {
-  const r: PrevMonth = { income: 0, expense: 0, expenseToDate: 0 };
-  for (const t of txs) {
-    if (t.mainCategory === incomeName) r.income += t.amount;
-    else {
-      r.expense += t.amount;
-      if (t.date.slice(6) <= todayDay) r.expenseToDate += t.amount;
-    }
-  }
-  return r;
 }
 
 export default async function CalendarPage({
@@ -88,8 +78,9 @@ export default async function CalendarPage({
       today={today}
       hasSheet={cur.hasSheet}
       incomeName={cur.incomeName}
+      users={cur.users}
       txs={cur.txs}
-      prev={prev.txs.length > 0 ? summarizePrev(prev, today.slice(6)) : null}
+      prev={prev.txs.length > 0 ? { incomeName: prev.incomeName, txs: prev.txs } : null}
     />
   );
 }

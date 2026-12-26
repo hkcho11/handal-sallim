@@ -8,7 +8,8 @@ export default function Loading() {
       aria-label="불러오는 중"
       style={{ padding: "20px 16px 36px", maxWidth: 480, margin: "0 auto" }}
     >
-      <div style={{ padding: "4px 4px 0", marginBottom: 18 }}>
+      <Skeleton h={48} r={24} style={{ marginBottom: 18 }} />
+      <div style={{ padding: "0 4px", marginBottom: 18 }}>
         <Skeleton w={120} h={14} style={{ margin: "2px 0 6px" }} />
         <Skeleton w={250} h={26} style={{ margin: "2px 0" }} />
       </div>

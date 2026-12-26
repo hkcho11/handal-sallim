@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Transaction, SpaceSettings } from "@/shared/types";
 import { categoryEmoji } from "@/shared/categoryEmoji";
 import { won } from "@/shared/format";
+import { ALL_USERS, filterByUser, UserTabs } from "./UserTabs";
 
 // 따뜻한 파스텔 톤. 이웃한 색끼리는 색상이 멀리 떨어지도록 배열
 const CAT_COLORS = [
@@ -264,9 +265,8 @@ export function Dashboard({ curTxs, prevTxs, settings, tabName, period }: Dashbo
   const incomeName = settings.incomeCategory?.name ?? "";
   const savingsName = settings.savingsCategory?.name ?? "";
   const fixedName = settings.fixedExpenseCategory?.name ?? "";
-  const users = settings.users.filter((u) => u !== "공용");
 
-  const [view, setView] = useState("전체");
+  const [view, setView] = useState(ALL_USERS);
   // 고정지출·변동지출 섹션의 항목을 동시에 여러 개 펼칠 수 있다
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   function toggle(kind: SectionKind, name: string) {
@@ -280,11 +280,11 @@ export function Dashboard({ curTxs, prevTxs, settings, tabName, period }: Dashbo
   }
 
   const filteredCur = useMemo(
-    () => (view === "전체" ? curTxs : curTxs.filter((t) => t.user === view || t.user === "공용")),
+    () => filterByUser(curTxs, view),
     [curTxs, view],
   );
   const filteredPrev = useMemo(
-    () => (view === "전체" ? prevTxs : prevTxs.filter((t) => t.user === view || t.user === "공용")),
+    () => filterByUser(prevTxs, view),
     [prevTxs, view],
   );
 
@@ -318,20 +318,6 @@ export function Dashboard({ curTxs, prevTxs, settings, tabName, period }: Dashbo
   const variableTxs = (name: string) =>
     filteredCur.filter((t) => isExpense(t) && t.mainCategory !== fixedName && t.mainCategory === name);
 
-  const tabBtn = (label: string): React.CSSProperties => ({
-    flex: 1,
-    padding: "10px 0",
-    fontSize: 15,
-    fontWeight: view === label ? 700 : 400,
-    color: view === label ? "var(--color-point)" : "var(--color-text-secondary)",
-    background: view === label ? "#fff" : "transparent",
-    borderRadius: 20,
-    cursor: "pointer",
-    border: "none",
-    boxShadow: view === label ? "0 1px 6px rgba(0,0,0,0.08)" : "none",
-    transition: "all 0.15s",
-  });
-
   return (
     <main style={{ padding: "20px 16px 36px", maxWidth: 480, margin: "0 auto" }}>
       {/* 헤더 */}
@@ -340,16 +326,7 @@ export function Dashboard({ curTxs, prevTxs, settings, tabName, period }: Dashbo
       </p>
 
       {/* 사용자 탭 */}
-      <div style={{
-        display: "flex", gap: 4,
-        background: "var(--color-border)",
-        borderRadius: 24, padding: 4,
-        marginBottom: 20,
-      }}>
-        {["전체", ...users].map((u) => (
-          <button key={u} style={tabBtn(u)} onClick={() => setView(u)}>{u}</button>
-        ))}
-      </div>
+      <UserTabs users={settings.users} view={view} onChange={setView} style={{ marginBottom: 20 }} />
 
       {/* 히어로 카드 */}
       <div style={{
@@ -358,7 +335,7 @@ export function Dashboard({ curTxs, prevTxs, settings, tabName, period }: Dashbo
         marginBottom: 14, color: "#fff",
       }}>
         <p style={{ fontSize: 14, opacity: 0.85, marginBottom: 10, fontWeight: 500 }}>
-          {view === "전체" ? "이번 달 지출" : `${view}의 이번 달 지출`}
+          {view === ALL_USERS ? "이번 달 지출" : `${view}의 이번 달 지출`}
         </p>
         <p style={{ fontSize: 36, fontWeight: 800, letterSpacing: "-1.5px", marginBottom: 12 }}>
           {won(cur.expense)}
@@ -373,7 +350,7 @@ export function Dashboard({ curTxs, prevTxs, settings, tabName, period }: Dashbo
       </div>
 
       {/* 수입 / 저축 (전체 탭만) */}
-      {view === "전체" && (
+      {view === ALL_USERS && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 20 }}>
           {[
             { label: "수입", amount: cur.income, color: "var(--color-income)" },

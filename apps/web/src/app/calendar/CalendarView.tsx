@@ -11,11 +11,12 @@ import { MonthGrid, weekdayColor } from "../MonthGrid";
 import FormLoading from "../new/loading";
 import { Skeleton } from "../Skeleton";
 import { TransactionRow } from "../TransactionRow";
+import { ALL_USERS, filterByUser, UserTabs } from "../UserTabs";
 
 const INCOME_COLOR = "var(--color-income)";
 const EXPENSE_COLOR = "var(--color-expense)";
 
-export interface PrevMonth {
+interface PrevMonth {
   income: number;
   expense: number;
   /** 지난달 1일부터 오늘과 같은 날짜까지의 지출 */
@@ -34,6 +35,21 @@ interface CategoryGroup {
   total: number;
   txs: Transaction[];
 }
+
+function summarizePrev(txs: Transaction[], incomeName: string, todayDay: string): PrevMonth {
+  const r: PrevMonth = { income: 0, expense: 0, expenseToDate: 0 };
+  for (const t of txs) {
+    if (t.mainCategory === incomeName) r.income += t.amount;
+    else {
+      r.expense += t.amount;
+      if (t.date.slice(6) <= todayDay) r.expenseToDate += t.amount;
+    }
+  }
+  return r;
+}
+
+// 내역을 수정하고 돌아와도 보던 사용자 탭을 유지한다 (새로고침하면 합계로 돌아간다)
+let lastView = ALL_USERS;
 
 // 수입을 먼저, 지출은 금액이 큰 대분류부터
 function groupByCategory(txs: Transaction[], incomeName: string): CategoryGroup[] {
@@ -56,7 +72,9 @@ function amountFontSize(text: string): number {
 }
 
 // 지난달 비교 한 문장. 이번 달은 오늘까지만, 지난 달은 한 달 전체를 비교한다.
-function Headline({ month, today, expense, expenseToDate, prev }: {
+function Headline({ who, month, today, expense, expenseToDate, prev }: {
+  /** 개인 탭이면 "진아의 " 처럼 앞에 붙일 말 */
+  who: string;
   month: string;
   today: string;
   expense: number;
@@ -67,8 +85,8 @@ function Headline({ month, today, expense, expenseToDate, prev }: {
   const monthNum = (m: string) => Number(m.slice(3));
   const isCurrent = month === thisMonth;
   const caption = isCurrent
-    ? `${monthNum(month)}월 1일 ~ ${Number(today.slice(6))}일 지출`
-    : `${monthNum(month)}월 전체 지출`;
+    ? `${who}${monthNum(month)}월 1일 ~ ${Number(today.slice(6))}일 지출`
+    : `${who}${monthNum(month)}월 전체 지출`;
 
   let text: React.ReactNode;
   if (month > thisMonth) {
@@ -104,16 +122,17 @@ function DayAmount({ value, color }: { value: number; color: string }) {
   );
 }
 
-export function CalendarView({ month, today, hasSheet, incomeName, txs, prev }: {
+export function CalendarView({ month, today, hasSheet, incomeName, users, txs: allTxs, prev: prevMonth }: {
   /** "yy-mm" */
   month: string;
   /** 한국 시간 기준 "yy-mm-dd" */
   today: string;
   hasSheet: boolean;
   incomeName: string;
+  users: string[];
   txs: Transaction[];
   /** 지난달 내역이 없으면 null */
-  prev: PrevMonth | null;
+  prev: { incomeName: string; txs: Transaction[] } | null;
 }) {
   const router = useRouter();
   const [monthPending, startMonth] = useTransition();
@@ -122,6 +141,18 @@ export function CalendarView({ month, today, hasSheet, incomeName, txs, prev }: 
   const [shownMonth, setShownMonth] = useOptimistic(month);
   const [selected, setSelected] = useState(today);
   const [sheetOpen, setSheetOpen] = useState(false);
+
+  const [view, setView] = useState(lastView);
+  function changeView(v: string) {
+    lastView = v;
+    setView(v);
+  }
+
+  const txs = useMemo(() => filterByUser(allTxs, view), [allTxs, view]);
+  const prev = useMemo(
+    () => prevMonth && summarizePrev(filterByUser(prevMonth.txs, view), prevMonth.incomeName, today.slice(6)),
+    [prevMonth, view, today],
+  );
 
   const { days, income, expense, expenseToDate } = useMemo(() => {
     const map = new Map<string, DayTotal>();
@@ -161,11 +192,13 @@ export function CalendarView({ month, today, hasSheet, incomeName, txs, prev }: 
 
   return (
     <main style={{ padding: "20px 16px 36px", maxWidth: 480, margin: "0 auto" }}>
+      <UserTabs users={users} view={view} onChange={changeView} allLabel="합계" style={{ marginBottom: 18 }} />
+
       {/* 지난달 비교 */}
-      <div style={{ padding: "4px 4px 0", marginBottom: 18 }}>
+      <div style={{ padding: "0 4px", marginBottom: 18 }}>
         {monthPending
           ? <><Skeleton w={120} h={14} style={{ margin: "2px 0 6px" }} /><Skeleton w={250} h={26} style={{ margin: "2px 0" }} /></>
-          : <Headline month={month} today={today} expense={expense} expenseToDate={expenseToDate} prev={prev} />}
+          : <Headline who={view === ALL_USERS ? "" : `${view}의 `} month={month} today={today} expense={expense} expenseToDate={expenseToDate} prev={prev} />}
       </div>
 
       {/* 월 요약 */}
