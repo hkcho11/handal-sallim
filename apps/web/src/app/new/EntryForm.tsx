@@ -2,25 +2,18 @@
 
 import { useState, useTransition, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { BottomSheet } from "../BottomSheet";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { MonthGrid, weekdayColor } from "../MonthGrid";
+import { TransactionRow } from "../TransactionRow";
+import CalendarLoading from "../calendar/loading";
 import DashboardLoading from "../loading";
 import FormLoading from "./loading";
 import type { SpaceSettings, MainCategory, Transaction, PaymentMethod } from "@/shared/types";
+import { formatDateStr, parseDateStr } from "@/shared/date";
+import { won } from "@/shared/format";
 
 type EntryType = "지출" | "수입" | "저축";
-
-// --- 유틸 ---
-function parseDateStr(s: string): Date {
-  const [yy, mm, dd] = s.split("-").map(Number);
-  return new Date(2000 + yy, mm - 1, dd);
-}
-function formatDateStr(d: Date): string {
-  const yy = String(d.getFullYear()).slice(-2);
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${yy}-${mm}-${dd}`;
-}
-function won(n: number) { return n.toLocaleString("ko-KR") + "원"; }
 
 // --- 캐러셀 선택 ---
 function CarouselSelect({ options, value, onChange }: {
@@ -70,67 +63,7 @@ function CarouselSelect({ options, value, onChange }: {
   );
 }
 
-// --- 바텀 시트 공통 ---
-function BottomSheet({ open, onClose, title, children }: {
-  open: boolean;
-  onClose: () => void;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <>
-      <div
-        data-no-ptr
-        onClick={onClose}
-        style={{
-          position: "fixed", inset: 0,
-          background: "rgba(0,0,0,0.45)",
-          opacity: open ? 1 : 0,
-          pointerEvents: open ? "auto" : "none",
-          transition: "opacity 0.25s",
-          zIndex: 200,
-        }}
-      />
-      <div data-no-ptr style={{
-        position: "fixed", left: 0, right: 0, bottom: 0,
-        background: "var(--color-card)",
-        borderRadius: "22px 22px 0 0",
-        zIndex: 201,
-        transform: open ? "translateY(0)" : "translateY(100%)",
-        transition: "transform 0.3s cubic-bezier(0.32, 0.72, 0, 1)",
-        maxHeight: "88vh",
-        display: "flex",
-        flexDirection: "column",
-      }}>
-        {/* 핸들 바 */}
-        <div style={{ display: "flex", justifyContent: "center", padding: "14px 0 4px" }}>
-          <div style={{ width: 40, height: 4, borderRadius: 2, background: "var(--color-border)" }} />
-        </div>
-        {/* 헤더 */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 20px 16px" }}>
-          <span style={{ fontSize: 18, fontWeight: 700 }}>{title}</span>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              width: 32, height: 32,
-              display: "flex", alignItems: "center", justifyContent: "center",
-              background: "var(--color-bg)", border: "none", borderRadius: "50%",
-              fontSize: 18, color: "var(--color-text-secondary)", cursor: "pointer",
-            }}
-          >×</button>
-        </div>
-        <div style={{ overflowY: "auto", flex: 1, paddingBottom: 36 }}>
-          {children}
-        </div>
-      </div>
-    </>
-  );
-}
-
 // --- 미니 캘린더 ---
-const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
-
 function MiniCalendar({ selected, onChange, periodStart, onClose }: {
   selected: string;
   onChange: (d: string) => void;
@@ -144,13 +77,6 @@ function MiniCalendar({ selected, onChange, periodStart, onClose }: {
   const today = new Date();
   const pStart = parseDateStr(periodStart);
 
-  const firstWeekday = new Date(viewYear, viewMonth, 1).getDay();
-  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-  const cells: (number | null)[] = [
-    ...Array(firstWeekday).fill(null),
-    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-  ];
-
   function prevMonth() {
     if (viewMonth === 0) { setViewYear((y) => y - 1); setViewMonth(11); }
     else setViewMonth((m) => m - 1);
@@ -162,72 +88,43 @@ function MiniCalendar({ selected, onChange, periodStart, onClose }: {
 
   return (
     <div style={{ padding: "0 20px 20px" }}>
-      {/* 월 이동 */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-        <button type="button" onClick={prevMonth}
-          style={{ background: "none", border: "none", fontSize: 22, padding: "4px 10px", cursor: "pointer", color: "var(--color-text)" }}>
-          ‹
-        </button>
-        <span style={{ fontSize: 16, fontWeight: 700 }}>{viewYear}년 {viewMonth + 1}월</span>
-        <button type="button" onClick={nextMonth}
-          style={{ background: "none", border: "none", fontSize: 22, padding: "4px 10px", cursor: "pointer", color: "var(--color-text)" }}>
-          ›
-        </button>
-      </div>
-
-      {/* 요일 헤더 */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", marginBottom: 6 }}>
-        {WEEKDAYS.map((w, i) => (
-          <div key={w} style={{
-            textAlign: "center", fontSize: 12, padding: "4px 0",
-            color: i === 0 ? "#e05260" : i === 6 ? "var(--color-point)" : "var(--color-text-secondary)",
-          }}>{w}</div>
-        ))}
-      </div>
-
-      {/* 날짜 그리드 */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "4px 0" }}>
-        {cells.map((day, i) => {
-          if (!day) return <div key={i} />;
-          const thisDate = new Date(viewYear, viewMonth, day);
+      <MonthGrid
+        year={viewYear}
+        month={viewMonth}
+        onPrev={prevMonth}
+        onNext={nextMonth}
+        renderDay={(thisDate) => {
           const str = formatDateStr(thisDate);
           const isSelected = str === selected;
           const isToday = thisDate.toDateString() === today.toDateString();
           const isFuture = thisDate > today;
           const isInPeriod = thisDate >= pStart && thisDate <= today;
-          const dow = thisDate.getDay();
 
           return (
-            <div key={i} style={{ display: "flex", justifyContent: "center" }}>
-              <button
-                type="button"
-                disabled={isFuture}
-                onClick={() => { onChange(str); onClose(); }}
-                style={{
-                  width: 38, height: 38,
-                  borderRadius: "50%",
-                  border: isToday && !isSelected ? "1.5px solid var(--color-point)" : "none",
-                  background: isSelected ? "var(--color-point)" : isInPeriod ? "#eef3ff" : "transparent",
-                  color: isSelected
-                    ? "#fff"
-                    : isFuture
-                    ? "var(--color-border)"
-                    : dow === 0
-                    ? "#e05260"
-                    : dow === 6
-                    ? "var(--color-point)"
-                    : "var(--color-text)",
-                  fontSize: 15,
-                  fontWeight: isSelected || isToday ? 700 : 400,
-                  cursor: isFuture ? "default" : "pointer",
-                }}
-              >
-                {day}
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={isFuture}
+              onClick={() => { onChange(str); onClose(); }}
+              style={{
+                width: 38, height: 38,
+                borderRadius: "50%",
+                border: isToday && !isSelected ? "1.5px solid var(--color-point)" : "none",
+                background: isSelected ? "var(--color-point)" : isInPeriod ? "#eef3ff" : "transparent",
+                color: isSelected
+                  ? "#fff"
+                  : isFuture
+                  ? "var(--color-border)"
+                  : weekdayColor(thisDate.getDay()),
+                fontSize: 15,
+                fontWeight: isSelected || isToday ? 700 : 400,
+                cursor: isFuture ? "default" : "pointer",
+              }}
+            >
+              {thisDate.getDate()}
+            </button>
           );
-        })}
-      </div>
+        }}
+      />
     </div>
   );
 }
@@ -387,8 +284,9 @@ function PaymentPicker({ label, sheetTitle, methods, recentTxs, value, onChange 
 }
 
 // --- 최근 내역 바텀 시트 ---
-function RecentSheet({ open, onClose, txs, onSelect }: {
+function RecentSheet({ open, title, onClose, txs, onSelect }: {
   open: boolean;
+  title: string;
   onClose: () => void;
   txs: Transaction[];
   onSelect: (t: Transaction) => void;
@@ -402,7 +300,7 @@ function RecentSheet({ open, onClose, txs, onSelect }: {
   const sortedDates = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="이번 달 내역 (눌러서 수정)">
+    <BottomSheet open={open} onClose={onClose} title={title}>
       {sortedDates.length === 0 ? (
         <p style={{ textAlign: "center", padding: "40px 20px", color: "var(--color-text-secondary)", fontSize: 15 }}>
           아직 입력한 내역이 없어요
@@ -414,28 +312,13 @@ function RecentSheet({ open, onClose, txs, onSelect }: {
               <span style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-secondary)" }}>{dateKey}</span>
             </div>
             {grouped[dateKey].map((t) => (
-              <button
+              <TransactionRow
                 key={t.rowIndex}
-                type="button"
+                tx={t}
+                meta={`${t.user} · ${t.mainCategory}${t.subCategory ? ` · ${t.subCategory}` : ""}`}
+                amount={won(t.amount)}
                 onClick={() => onSelect(t)}
-                style={{
-                  display: "flex", alignItems: "center", gap: 12,
-                  width: "100%", textAlign: "left",
-                  padding: "14px 20px",
-                  background: "none", border: "none", cursor: "pointer",
-                  borderBottom: "1px solid var(--color-border)",
-                }}
-              >
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <p style={{ fontSize: 15, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {t.content || t.mainCategory}
-                  </p>
-                  <p style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>
-                    {t.user} · {t.mainCategory}{t.subCategory ? ` · ${t.subCategory}` : ""}
-                  </p>
-                </div>
-                <span style={{ fontSize: 16, fontWeight: 700, flexShrink: 0 }}>{won(t.amount)}</span>
-              </button>
+              />
             ))}
           </div>
         ))
@@ -445,6 +328,8 @@ function RecentSheet({ open, onClose, txs, onSelect }: {
 }
 
 // --- 메인 폼 ---
+type ReturnTo = "dashboard" | "calendar" | "form";
+
 interface Props {
   settings: SpaceSettings;
   defaultDate: string;
@@ -453,7 +338,9 @@ interface Props {
   /** 수정 모드: 기존 내역을 폼에 채우고 저장/삭제를 PATCH/DELETE로 보낸다 */
   editing?: { tx: Transaction; tabName: string };
   /** 수정 저장·삭제·취소 후 돌아갈 곳 (들어온 경로) */
-  returnTo?: "dashboard" | "form";
+  returnTo?: ReturnTo;
+  /** 이번 달이 아닌 달을 다룰 때의 "yy-mm" */
+  otherMonth?: string;
 }
 
 const label: React.CSSProperties = {
@@ -479,7 +366,7 @@ const textInput: React.CSSProperties = {
   appearance: "none",
 };
 
-export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editing, returnTo = "form" }: Props) {
+export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editing, returnTo = "form", otherMonth }: Props) {
   const router = useRouter();
   const tx = editing?.tx;
   const [type, setType] = useState<EntryType>(
@@ -506,7 +393,7 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
   // 화면 이동이 끝날 때까지(= 다음 화면 데이터가 준비될 때까지) 다음 화면의 스켈레톤을 덮어 보여준다.
   // loading.tsx는 같은 /new 안에서 쿼리만 바뀌는 이동에는 뜨지 않아 직접 처리한다.
   const [navPending, startNav] = useTransition();
-  const [navTarget, setNavTarget] = useState<"dashboard" | "form">("form");
+  const [navTarget, setNavTarget] = useState<ReturnTo>("form");
 
   const [toast, setToast] = useState("");
   useEffect(() => {
@@ -517,10 +404,11 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
 
   function goBack() {
     if (returnTo === "dashboard") go("/", "dashboard");
+    else if (returnTo === "calendar") go(otherMonth ? `/calendar?month=${otherMonth}` : "/calendar", "calendar");
     else go("/new", "form");
   }
 
-  function go(href: string, target: "dashboard" | "form") {
+  function go(href: string, target: ReturnTo) {
     setNavTarget(target);
     startNav(() => {
       router.push(href);
@@ -604,7 +492,8 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
         const data = (await res.json()) as { error?: string };
         throw new Error(data.error ?? "저장 실패");
       }
-      if (editing) {
+      // 수정했거나 캘린더에서 날짜를 골라 들어왔으면 원래 화면으로 돌아간다
+      if (editing || returnTo === "calendar") {
         goBack();
         return;
       }
@@ -889,7 +778,7 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
 
       {navPending && (
         <div data-no-ptr style={{ position: "fixed", inset: 0, zIndex: 400, background: "var(--color-bg)", overflowY: "auto" }}>
-          {navTarget === "dashboard" ? <DashboardLoading /> : <FormLoading />}
+          {navTarget === "dashboard" ? <DashboardLoading /> : navTarget === "calendar" ? <CalendarLoading /> : <FormLoading />}
         </div>
       )}
 
@@ -897,8 +786,14 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
       <RecentSheet
         open={showRecent}
         onClose={() => setShowRecent(false)}
+        title={`${otherMonth ? `${Number(otherMonth.slice(3))}월` : "이번 달"} 내역 (눌러서 수정)`}
         txs={recentTxs}
-        onSelect={(t) => go(`/new?row=${t.rowIndex}`, "form")}
+        onSelect={(t) => {
+          const q = new URLSearchParams({ row: String(t.rowIndex) });
+          if (otherMonth) q.set("month", otherMonth);
+          if (returnTo === "calendar") q.set("from", "calendar");
+          go(`/new?${q}`, "form");
+        }}
       />
     </>
   );

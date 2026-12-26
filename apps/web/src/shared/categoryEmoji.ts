@@ -25,6 +25,7 @@ const CATEGORY_EMOJI: Record<string, string> = {
   "취미/자기계발": "📚",
   관계비: "🎁",
   // 공통
+  수입: "💰",
   기타: "📦",
 };
 

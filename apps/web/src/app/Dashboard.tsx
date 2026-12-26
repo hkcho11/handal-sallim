@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import Link from "next/link";
 import type { Transaction, SpaceSettings } from "@/shared/types";
 import { categoryEmoji } from "@/shared/categoryEmoji";
+import { won } from "@/shared/format";
 
 // 따뜻한 파스텔 톤. 이웃한 색끼리는 색상이 멀리 떨어지도록 배열
 const CAT_COLORS = [
@@ -20,14 +21,6 @@ const CAT_COLORS = [
   "#E8B4C8", // 핑크
   "#E0A98F", // 클레이
 ];
-
-function won(n: number, sign = false) {
-  const s = Math.abs(n).toLocaleString("ko-KR");
-  if (!sign) return s + "원";
-  if (n > 0) return "+" + s + "원";
-  if (n < 0) return "−" + s + "원";
-  return s + "원";
-}
 
 const UNCATEGORIZED = "기타";
 
