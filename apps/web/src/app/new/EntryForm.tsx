@@ -495,7 +495,8 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
   const [mainCategory, setMainCategory] = useState(tx?.mainCategory ?? "");
   const [subCategory, setSubCategory] = useState(tx?.subCategory ?? "");
   const [paymentMethod, setPaymentMethod] = useState(tx?.paymentMethod ?? "");
-  const [user, setUser] = useState(tx?.user || settings.users[0] || "");
+  // 결제수단에 소유자가 없을 때만 직접 고르는 사용자
+  const [manualUser, setManualUser] = useState(tx?.user ?? "");
   const [actualCard, setActualCard] = useState(tx?.actualCard ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -513,18 +514,6 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
     const t = setTimeout(() => setToast(""), 2200);
     return () => clearTimeout(t);
   }, [toast]);
-
-  // 수정 모드에서 원본과 달라진 값이 있는지
-  const dirty =
-    !!tx &&
-    (date !== tx.date ||
-      content !== tx.content ||
-      (parseInt(amount.replace(/,/g, ""), 10) || 0) !== tx.amount ||
-      mainCategory !== tx.mainCategory ||
-      subCategory !== tx.subCategory ||
-      paymentMethod !== tx.paymentMethod ||
-      user !== tx.user ||
-      actualCard !== tx.actualCard);
 
   function goBack() {
     if (returnTo === "dashboard") go("/", "dashboard");
@@ -552,12 +541,30 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
   const selectedMain = categories.find((c) => c.name === mainCategory);
   const subCategories = selectedMain?.subCategories ?? [];
   const selectedPayment = settings.paymentMethods.find((p) => p.name === paymentMethod);
+  // 사용자는 결제수단의 소유자(설정 탭)로 자동 지정한다.
+  // 수정 시 결제수단을 그대로 두면 시트에 기록된 사용자를 바꾸지 않는다.
+  const owner = selectedPayment?.owner ?? "";
+  const keepsOriginalUser = !!tx?.user && paymentMethod === tx.paymentMethod;
+  const user = owner ? (keepsOriginalUser ? tx.user : owner) : manualUser;
   const isSimplePay = type === "지출" && selectedPayment?.type === "간편결제";
 
   // 수입·저축도 지출과 같이 설정된 결제수단 전체에서 고른다
   const methodOptions = settings.paymentMethods;
   const paymentLabel = type === "지출" ? "결제수단" : "입금 계좌";
   const paymentRequired = methodOptions.length > 0;
+  const needsUserPick = !owner && (!!paymentMethod || !paymentRequired);
+
+  // 수정 모드에서 원본과 달라진 값이 있는지
+  const dirty =
+    !!tx &&
+    (date !== tx.date ||
+      content !== tx.content ||
+      (parseInt(amount.replace(/,/g, ""), 10) || 0) !== tx.amount ||
+      mainCategory !== tx.mainCategory ||
+      subCategory !== tx.subCategory ||
+      paymentMethod !== tx.paymentMethod ||
+      user !== tx.user ||
+      actualCard !== tx.actualCard);
 
   function handleTypeChange(t: EntryType) {
     setType(t);
@@ -574,6 +581,7 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
     if (!amountNum || amountNum <= 0) { setError("올바른 금액을 입력하세요"); return; }
     if (!mainCategory) { setError("대분류를 선택하세요"); return; }
     if (!paymentMethod && paymentRequired) { setError(type === "지출" ? "결제수단을 선택하세요" : "입금 계좌를 선택하세요"); return; }
+    if (!user) { setError("사용자를 선택하세요"); return; }
 
     setSubmitting(true);
     try {
@@ -600,7 +608,7 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
         goBack();
         return;
       }
-      // 신규 입력: 화면에 남아 연속 입력. 날짜·사용자·결제수단은 유지하고 나머지를 비운다.
+      // 신규 입력: 화면에 남아 연속 입력. 날짜·결제수단(사용자)은 유지하고 나머지를 비운다.
       setContent("");
       setAmount("");
       setMainCategory("");
@@ -765,6 +773,9 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
               value={paymentMethod}
               onChange={(v) => { setPaymentMethod(v); setActualCard(""); }}
             />
+            {owner && (
+              <p style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 8 }}>사용자: {user}</p>
+            )}
           </div>
         )}
 
@@ -777,15 +788,17 @@ export function EntryForm({ settings, defaultDate, recentTxs, periodStart, editi
           </div>
         )}
 
-        {/* 사용자 */}
-        <div style={field}>
-          <label style={label}>사용자</label>
-          <CarouselSelect
-            options={settings.users.map((u) => ({ label: u, value: u }))}
-            value={user}
-            onChange={setUser}
-          />
-        </div>
+        {/* 사용자: 결제수단에 소유자가 없을 때만 직접 선택 */}
+        {needsUserPick && (
+          <div style={field}>
+            <label style={label}>사용자</label>
+            <CarouselSelect
+              options={settings.users.map((u) => ({ label: u, value: u }))}
+              value={manualUser}
+              onChange={setManualUser}
+            />
+          </div>
+        )}
 
         {error && <p style={{ color: "var(--color-danger)", fontSize: 14, marginBottom: 14 }}>{error}</p>}
 
