@@ -4,9 +4,9 @@ const navBtn: React.CSSProperties = {
   background: "none", border: "none", fontSize: 22, padding: "4px 10px", color: "var(--color-text)",
 };
 
-/** 요일 색: 일요일·토요일만 구분 */
+/** 요일 색: 일요일 빨강, 토요일 파랑 */
 export function weekdayColor(dow: number, base = "var(--color-text)"): string {
-  return dow === 0 ? "var(--color-expense)" : dow === 6 ? "var(--color-income)" : base;
+  return dow === 0 ? "var(--color-sunday)" : dow === 6 ? "var(--color-saturday)" : base;
 }
 
 // 월 이동 + 요일 + 날짜 칸 배치. 날짜 칸의 모양은 renderDay로 정한다.

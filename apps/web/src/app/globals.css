@@ -19,6 +19,9 @@
   /* 수입·지출 금액과 증감. 대시보드와 캘린더가 함께 쓴다 */
   --color-income: #649fdc;
   --color-expense: #bf6547;
+  /* 달력의 주말. 금액 색과 헷갈리지 않게 따로 둔다 */
+  --color-sunday: #e53935;
+  --color-saturday: #1e63e0;
 
   --bottom-nav-height: 60px;
 }
