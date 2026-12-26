@@ -53,6 +53,7 @@ body {
 
 button {
   font-family: inherit;
+  color: inherit; /* iOS Safari는 버튼 글자가 기본 파란색이다 */
   cursor: pointer;
   border: none;
   background: none;
